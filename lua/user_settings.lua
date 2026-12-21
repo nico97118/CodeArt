@@ -120,8 +120,25 @@ M.additional_plugins = {
   "Mofiqul/vscode.nvim",
   -- },
 
+  -- Render Markdown directly inside nvim buffers: headings, code blocks,
+  -- tables, checkboxes, quotes, links, LaTeX. No browser needed.
+  -- Mermaid diagrams are not rendered here: use mdkite.nvim (below) for those.
+  -- Useful commands: :RenderMarkdown toggle / buf_toggle / preview.
+  -- Docs: https://github.com/MeanderingProgrammer/render-markdown.nvim
+  {
+    "MeanderingProgrammer/render-markdown.nvim",
+    ft = { "markdown" },
+    dependencies = {
+      "nvim-treesitter/nvim-treesitter",
+      "nvim-tree/nvim-web-devicons",
+    },
+    opts = {},
+  },
+
   -- Live Markdown preview in the browser: Mermaid diagrams, KaTeX math,
   -- scroll sync, syntax highlighting. Pure Lua, no npm/node needed.
+  -- Complements render-markdown.nvim above: browser preview for Mermaid
+  -- diagrams and heavy documents (<leader>mps to start, mpS to stop).
   -- Docs: https://github.com/selimacerbas/mdkite.nvim
   {
     "selimacerbas/mdkite.nvim",
