@@ -1,2 +1,13 @@
 plugin
-lazy-lock.json
+.ci-xdg/
+.audit/
+# Your settings, plugins, language packs, key maps and autocmds (CodeArt 2.8+)
+/user/
+# Where CodeArt 2.2 - 2.7 kept them (moved into user/ on the first start)
+/codeart_settings.lua
+/codeart_settings.lua.bak*
+/languages/
+
+# Docs build output (Zensical keeps its own cache in .cache/, which ignores itself)
+site/
+__pycache__/

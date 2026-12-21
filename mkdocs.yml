@@ -1,0 +1,99 @@
+# Built with Zensical (https://zensical.org), which reads this file:
+#   zensical build --strict && zensical build --strict -f mkdocs-fa.yml
+site_name: CodeArt
+site_description: A fast, batteries-included Neovim configuration written in Lua.
+site_url: https://artart222.github.io/CodeArt/
+repo_url: https://github.com/artart222/CodeArt
+repo_name: artart222/CodeArt
+edit_uri: edit/main/docs/
+copyright: CodeArt is released under the GPL-3.0 license.
+
+docs_dir: docs
+# docs/README.md describes the docs folder on GitHub; fa/ is the Persian
+# edition (built separately with mkdocs-fa.yml).
+exclude_docs: |
+  README.md
+  fa/
+  requirements.txt
+
+theme:
+  name: material
+  # Zensical's Material-compatible look (its default is "modern").
+  variant: classic
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: green
+      accent: light green
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: green
+      accent: light green
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+  features:
+    - navigation.instant
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+extra:
+  alternate:
+    - name: English
+      link: /CodeArt/
+      lang: en
+    - name: فارسی
+      link: /CodeArt/fa/
+      lang: fa
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Installation: installation.md
+      - Setup wizard: setup.md
+      - Update: update.md
+      - Migrating to 2.2 – 2.8: migration.md
+      - Coming from another config: coming-from.md
+  - Using CodeArt:
+      - Configuration: configuration.md
+      - Key maps: keymaps.md
+      - Language packs: language-packs.md
+      - Debugging: debugging.md
+      - Testing: testing.md
+      - Running and building: running.md
+      - Extras: extras.md
+      - Notebooks: notebooks.md
+      - AI: ai.md
+      - Remote and containers: remote.md
+      - LSP, formatting and Treesitter: lsp-treesitter.md
+      - Themes: themes.md
+      - Plugins: plugins.md
+  - Help:
+      - Troubleshooting and FAQ: troubleshooting.md
+      - Stability policy: stability.md
+      - Contributing and donating: contributing.md
+      - Release checklist: release-checklist.md

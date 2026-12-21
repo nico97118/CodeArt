@@ -1,0 +1,42 @@
+# Persian (فارسی) edition of the docs, from docs/fa/. Built with Zensical after
+# the English site into site/fa/ (see .github/workflows/docs.yml):
+#   zensical build --strict && zensical build --strict -f mkdocs-fa.yml
+INHERIT: mkdocs.yml
+
+site_name: CodeArt (فارسی)
+site_description: پیکربندی آماده و سریع Neovim با Lua
+site_url: https://artart222.github.io/CodeArt/fa/
+docs_dir: docs/fa
+site_dir: site/fa
+edit_uri: edit/main/docs/fa/
+exclude_docs: ""
+
+theme:
+  language: fa
+  direction: rtl
+  font:
+    text: Vazirmatn
+    code: Roboto Mono
+
+nav:
+  - خانه: index.md
+  - نصب: installation.md
+  - راه‌اندازی سریع: setup.md
+  - به‌روزرسانی: update.md
+  - مهاجرت به 2.2 تا 2.8: migration.md
+  - پیکربندی: configuration.md
+  - کلیدهای میانبر: keymaps.md
+  - بسته‌های زبان: language-packs.md
+  - دیباگ: debugging.md
+  - اجرای تست‌ها: testing.md
+  - اجرا و ساخت پروژه: running.md
+  - افزونه‌های اختیاری: extras.md
+  - نوت‌بوک‌ها: notebooks.md
+  - هوش مصنوعی: ai.md
+  - راه دور و کانتینرها: remote.md
+  - LSP، قالب‌بندی و Treesitter: lsp-treesitter.md
+  - تم‌ها: themes.md
+  - افزونه‌ها: plugins.md
+  - آمدن از پیکربندی دیگر: coming-from.md
+  - عیب‌یابی: troubleshooting.md
+  - سیاست پایداری: stability.md

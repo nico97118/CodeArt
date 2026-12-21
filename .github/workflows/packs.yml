@@ -1,0 +1,352 @@
+name: Language packs
+
+# Conformance for the language packs: for each pack, install its tools on a
+# clean config (scripts/ci/install_check.lua: :CodeArtLanguages install,
+# :checkhealth codeart, servers attach), then scripts/ci/pack_check.lua on
+# the pack's fixture in scripts/ci/fixtures/packs/<pack>/ (parsers load,
+# servers attach, formatting gives the expected text, run templates are
+# offered and run, the debug adapter is registered), then the pack's neotest
+# fixture if it has one.
+#
+# Pull requests run the packs they change (all of them when the shared pack
+# code or these scripts change); the weekly run and a run by hand check
+# every pack. Windows runs a few packs that matter most there, and macOS runs
+# them in packs-macos.yml, so a macos-latest job that never gets a runner does
+# not turn this workflow red.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "lua/codeart/languages/**"
+      - "lua/codeart/run_templates.lua"
+      - "lua/codeart/install_hints.lua"
+      - "scripts/ci/install_check.lua"
+      - "scripts/ci/pack_check.lua"
+      - "scripts/ci/neotest_fixtures.lua"
+      - "scripts/ci/fixtures/**"
+      - "lazy-lock.json"
+      - ".github/workflows/packs.yml"
+      - ".github/workflows/packs-macos.yml"
+  schedule:
+    - cron: "17 5 * * 2" # weekly, Tuesday 05:17 UTC: catches Mason and server releases
+  workflow_dispatch:
+    inputs:
+      packs:
+        description: Packs to check, separated by spaces (empty = all)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  select:
+    name: select packs
+    if: github.event_name != 'schedule' || github.repository == 'artart222/CodeArt'
+    runs-on: ubuntu-latest
+    outputs:
+      packs: ${{ steps.select.outputs.packs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+      - name: Select packs
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          WANTED: ${{ inputs.packs }}
+        run: |
+          all=$(nvim --clean -l scripts/ci/list_packs.lua | tr -d '",')
+          if [ "$EVENT" = "pull_request" ]; then
+            changed=$(git diff --name-only "$BASE"...HEAD)
+            echo "$changed"
+            if echo "$changed" | grep -Eq '^(lua/codeart/languages/(init|install|util)\.lua|lua/codeart/(run_templates|install_hints)\.lua|scripts/ci/(install_check|pack_check|neotest_fixtures)\.lua|lazy-lock\.json|\.github/workflows/packs(-macos)?\.yml)$'; then
+              packs="$all"
+            else
+              packs=$(echo "$changed" | sed -nE 's#^lua/codeart/languages/([a-z]+)\.lua$#\1#p; s#^scripts/ci/fixtures/packs/([a-z]+)/.*#\1#p; s#^scripts/ci/fixtures/([a-z]+)/.*#\1#p' | sort -u)
+              packs=$(for p in $packs; do echo "$all" | tr ' ' '\n' | grep -qx "$p" && echo "$p"; done)
+            fi
+          elif [ -n "$WANTED" ]; then
+            packs="$WANTED"
+          else
+            packs="$all"
+          fi
+          json=$(echo "$packs" | tr ' ' '\n' | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
+          echo "packs: $json"
+          echo "packs=$json" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: ${{ matrix.pack }}
+    needs: select
+    if: needs.select.outputs.packs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        pack: ${{ fromJSON(needs.select.outputs.packs) }}
+    env:
+      CODEART_ROOT: ${{ github.workspace }}
+      XDG_CONFIG_HOME: ${{ github.workspace }}/.ci-xdg/config
+      XDG_DATA_HOME: ${{ github.workspace }}/.ci-xdg/data
+      XDG_STATE_HOME: ${{ github.workspace }}/.ci-xdg/state
+      XDG_CACHE_HOME: ${{ github.workspace }}/.ci-xdg/cache
+      CODEART_INSTALL_TIMEOUT: "1200"
+      PACK: ${{ matrix.pack }}
+      # Mason's r-languageserver installs the R package from GitHub. remotes
+      # otherwise uses a bundled PAT that GitHub now rejects (HTTP 401).
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep fd-find build-essential sqlite3
+          curl -fsSL -o /tmp/tree-sitter.gz \
+            https://github.com/tree-sitter/tree-sitter/releases/download/v0.26.1/tree-sitter-linux-x64.gz
+          gunzip -c /tmp/tree-sitter.gz | sudo tee /usr/local/bin/tree-sitter > /dev/null
+          sudo chmod +x /usr/local/bin/tree-sitter
+
+      # The runtime each pack needs (Node.js, Python and pwsh are on the
+      # runner already).
+      - if: matrix.pack == 'go' || matrix.pack == 'sql'
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - if: matrix.pack == 'java' || matrix.pack == 'kotlin'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - if: matrix.pack == 'kotlin'
+        uses: gradle/actions/setup-gradle@v6
+      # The Clojure CLI and Leiningen need a JDK (clojure-lsp is a native binary).
+      - if: matrix.pack == 'clojure'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - if: matrix.pack == 'clojure'
+        uses: DeLaGuardo/setup-clojure@13.5
+        with:
+          cli: latest
+          lein: latest
+      - if: matrix.pack == 'php'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          tools: composer
+      - if: matrix.pack == 'ruby'
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+      - if: matrix.pack == 'terraform'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - if: matrix.pack == 'zig'
+        uses: mlugg/setup-zig@v2
+      - if: matrix.pack == 'dart'
+        uses: dart-lang/setup-dart@v1
+      - if: matrix.pack == 'elixir'
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: "28"
+          elixir-version: "1.19"
+      # Mason's ELP is built for OTP 27; Erlang LS is built with rebar3.
+      - if: matrix.pack == 'erlang'
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27"
+          rebar3-version: "3"
+      - if: matrix.pack == 'tex'
+        run: sudo apt-get install -y latexmk texlive-latex-base chktex
+      - if: matrix.pack == 'csharp'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "8.0.x"
+      - if: matrix.pack == 'yaml'
+        uses: azure/setup-helm@v5
+      # Swift comes with some runner images only; without it the job checks
+      # that the pack loads, installs codelldb and the parser, and skips the
+      # rest (macos-latest, which has Xcode, runs it all).
+      - if: matrix.pack == 'swift'
+        run: |
+          if command -v swift >/dev/null && command -v sourcekit-lsp >/dev/null; then
+            swift --version
+            echo "SWIFT_FOUND=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No Swift toolchain on this runner: the swift pack's server and run checks are skipped"
+          fi
+      # Public RSPM: binary R packages, so Mason's r-languageserver install
+      # does not compile its dependencies.
+      - if: matrix.pack == 'r'
+        uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - if: matrix.pack == 'nix'
+        uses: cachix/install-nix-action@v32
+      - if: matrix.pack == 'nix'
+        run: |
+          nix profile install nixpkgs#nil nixpkgs#nixfmt
+          echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
+
+      - name: Point XDG config at this checkout, with only this pack
+        run: |
+          mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" user
+          ln -sfn "$CODEART_ROOT" "$XDG_CONFIG_HOME/nvim"
+          if [ "$PACK" = "java" ]; then
+            # The java fixture is a Spring Boot project: check java.spring too.
+            printf 'return { languages = { "java" }, config = { language_packs = { java = { spring = true } } } }\n' > user/settings.lua
+          else
+            printf 'return { languages = { "%s" } }\n' "$PACK" > user/settings.lua
+          fi
+
+      - name: Install plugins
+        run: nvim --headless -c "Lazy! restore" -c qa
+        timeout-minutes: 15
+
+      - name: Install the pack's tools, health, servers attach
+        run: nvim --headless --cmd "luafile scripts/ci/install_check.lua"
+        timeout-minutes: 25
+
+      - name: Conformance on the pack's fixture
+        if: hashFiles(format('scripts/ci/fixtures/packs/{0}/**', matrix.pack)) != ''
+        env:
+          CODEART_PACK_STRICT: ${{ (matrix.pack != 'swift' || env.SWIFT_FOUND == '1') && '1' || '0' }}
+        run: nvim --headless --cmd "luafile scripts/ci/pack_check.lua"
+        timeout-minutes: 15
+
+      # The erlang pack has two servers (language_packs.erlang.server): the
+      # steps above checked ELP, the default; check Erlang LS too.
+      - name: Erlang LS (erlang.server = "erlangls")
+        if: matrix.pack == 'erlang'
+        env:
+          CODEART_PACK_STRICT: "1"
+        run: |
+          printf 'return { languages = { "erlang" }, config = { language_packs = { erlang = { server = "erlangls" } } } }\n' > user/settings.lua
+          nvim --headless --cmd "luafile scripts/ci/install_check.lua"
+          nvim --headless --cmd "luafile scripts/ci/pack_check.lua"
+        timeout-minutes: 25
+
+      # The other packs' neotest fixtures run in ci.yml (job neotest).
+      - name: Tests through neotest
+        if: contains(fromJSON('["kotlin", "php", "ruby", "dart", "elixir"]'), matrix.pack)
+        env:
+          CODEART_FIXTURES_STRICT: "1"
+        run: nvim -l scripts/ci/neotest_fixtures.lua "$PACK"
+        timeout-minutes: 15
+
+  other-os:
+    # Windows (macOS runs the same steps in packs-macos.yml). A copy of the
+    # config, as the startup smoke job in ci.yml does (no symlinks on Windows).
+    name: ${{ matrix.pack }} (${{ matrix.os }})
+    needs: select
+    if: needs.select.outputs.packs != '[]'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        pack: [lua, python, web, go, rust, powershell]
+    env:
+      CODEART_INSTALL_TIMEOUT: "1200"
+      PACK: ${{ matrix.pack }}
+      SELECTED: ${{ contains(fromJSON(needs.select.outputs.packs), matrix.pack) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        if: env.SELECTED == 'true'
+
+      - name: Ensure unzip (Windows Neovim install)
+        if: runner.os == 'Windows' && env.SELECTED == 'true'
+        shell: pwsh
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) { exit 0 }
+          # Git for Windows ships unzip.exe.
+          foreach ($dir in @('C:\Program Files\Git\usr\bin', "$env:ProgramFiles\Git\usr\bin", "$env:ProgramFiles\Git\mingw64\bin")) {
+            if (Test-Path (Join-Path $dir 'unzip.exe')) {
+              Add-Content -Path $env:GITHUB_PATH -Value $dir
+              Write-Host "Added $dir to PATH"
+              exit 0
+            }
+          }
+          choco install unzip -y --no-progress
+          $bin = Join-Path $env:ChocolateyInstall 'bin'
+          if (-not (Test-Path (Join-Path $bin 'unzip.exe'))) { throw 'unzip not found after choco install' }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - uses: rhysd/action-setup-vim@v1
+        if: env.SELECTED == 'true'
+        with:
+          neovim: true
+          version: stable
+
+      - if: env.SELECTED == 'true' && matrix.pack == 'go'
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: tree-sitter CLI
+        if: env.SELECTED == 'true'
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then brew install tree-sitter-cli; else npm install -g tree-sitter-cli; fi
+          tree-sitter --version
+
+      - name: Sandbox config with only this pack
+        if: env.SELECTED == 'true'
+        run: |
+          base="$PWD/.ci-xdg"
+          if command -v cygpath >/dev/null; then base="$(cygpath -m "$base")"; fi
+          mkdir -p "$base/config/nvim/user" "$base/data" "$base/state" "$base/cache"
+          cp -R init.lua lua colors user_settings.example.lua lazy-lock.json scripts "$base/config/nvim/"
+          # telescope-fzf-native builds with make, which Windows runners lack.
+          fzf_off=false
+          if [ "$RUNNER_OS" = "Windows" ]; then fzf_off=true; fi
+          printf 'return { languages = { "%s" }, disable_plugins = { telescope_fzf_native = %s } }\n' \
+            "$PACK" "$fzf_off" > "$base/config/nvim/user/settings.lua"
+          {
+            echo "XDG_CONFIG_HOME=$base/config"
+            echo "XDG_DATA_HOME=$base/data"
+            echo "XDG_STATE_HOME=$base/state"
+            echo "XDG_CACHE_HOME=$base/cache"
+            echo "CODEART_ROOT=$base/config/nvim"
+          } >> "$GITHUB_ENV"
+
+      - name: Install plugins
+        if: env.SELECTED == 'true'
+        run: nvim --headless -c "Lazy! restore" -c qa
+        timeout-minutes: 15
+
+      - name: Install the pack's tools, health, servers attach
+        if: env.SELECTED == 'true'
+        working-directory: .ci-xdg/config/nvim
+        run: nvim --headless --cmd "luafile scripts/ci/install_check.lua"
+        timeout-minutes: 25
+
+      - name: Conformance on the pack's fixture
+        if: env.SELECTED == 'true' && hashFiles(format('scripts/ci/fixtures/packs/{0}/**', matrix.pack)) != ''
+        working-directory: .ci-xdg/config/nvim
+        env:
+          CODEART_PACK_STRICT: "1"
+        run: nvim --headless --cmd "luafile scripts/ci/pack_check.lua"
+        timeout-minutes: 15

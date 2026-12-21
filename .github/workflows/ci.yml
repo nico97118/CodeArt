@@ -1,0 +1,375 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  stylua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: JohnnyMorganz/stylua-action@v5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          version: 2.5.2
+          args: --check .
+
+  neovim:
+    name: neovim (${{ matrix.neovim }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # v0.12.0: minimum supported version. stable: latest Neovim release.
+        # Nightly runs separately in nightly.yml so it never blocks pushes or PRs.
+        neovim: [v0.12.0, stable]
+    uses: ./.github/workflows/neovim-checks.yml
+    with:
+      neovim: ${{ matrix.neovim }}
+
+  smoke:
+    # Headless startup on Ubuntu and Windows with every built-in language
+    # pack on (macOS runs the same steps in macos.yml, so a macos-latest job
+    # that never gets a runner does not turn CI red):
+    # installs the plugins from lazy-lock.json, then scripts/ci/smoke.lua
+    # opens a few files, runs :CodeArtLanguages and :checkhealth codeart,
+    # and fails on any Lua error, E-message or error notification.
+    name: startup smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ensure unzip (Windows Neovim install)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) { exit 0 }
+          # Git for Windows ships unzip.exe.
+          foreach ($dir in @('C:\Program Files\Git\usr\bin', "$env:ProgramFiles\Git\usr\bin", "$env:ProgramFiles\Git\mingw64\bin")) {
+            if (Test-Path (Join-Path $dir 'unzip.exe')) {
+              Add-Content -Path $env:GITHUB_PATH -Value $dir
+              Write-Host "Added $dir to PATH"
+              exit 0
+            }
+          }
+          choco install unzip -y --no-progress
+          $bin = Join-Path $env:ChocolateyInstall 'bin'
+          if (-not (Test-Path (Join-Path $bin 'unzip.exe'))) { throw 'unzip not found after choco install' }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+
+      - name: Sandbox config with every language pack
+        run: |
+          base="$PWD/.ci-xdg"
+          if command -v cygpath >/dev/null; then base="$(cygpath -m "$base")"; fi
+          mkdir -p "$base/config/nvim" "$base/data" "$base/state" "$base/cache"
+          cp -R init.lua lua colors user_settings.example.lua lazy-lock.json scripts README.md "$base/config/nvim/"
+          packs=$(nvim --clean -l scripts/ci/list_packs.lua)
+          # telescope-fzf-native builds with make, which Windows runners lack.
+          fzf_off=false
+          if [ "$RUNNER_OS" = "Windows" ]; then fzf_off=true; fi
+          mkdir -p "$base/config/nvim/user"
+          printf 'return { languages = { %s }, disable_plugins = { telescope_fzf_native = %s } }\n' \
+            "$packs" "$fzf_off" > "$base/config/nvim/user/settings.lua"
+          cat "$base/config/nvim/user/settings.lua"
+          {
+            echo "XDG_CONFIG_HOME=$base/config"
+            echo "XDG_DATA_HOME=$base/data"
+            echo "XDG_STATE_HOME=$base/state"
+            echo "XDG_CACHE_HOME=$base/cache"
+            echo "SMOKE_DIR=$base/config/nvim"
+          } >> "$GITHUB_ENV"
+
+      - name: Install plugins
+        run: nvim --headless -c "Lazy! restore" -c qa
+        timeout-minutes: 15
+
+      - name: Headless startup, no errors
+        run: |
+          cd "$SMOKE_DIR"
+          nvim --headless --cmd "luafile scripts/ci/smoke.lua"
+        timeout-minutes: 5
+
+  settings-other-os:
+    # scripts/ci/settings_test.lua on Windows (Ubuntu runs it in
+    # neovim-checks.yml, macOS in macos.yml). The run fixtures that need make or npm skip when
+    # the program is missing; see docs/contributing.md#tests-on-macos-and-windows.
+    name: settings tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history and tags: the update test starts from the v2.1 tag.
+          fetch-depth: 0
+
+      - name: Ensure unzip (Windows Neovim install)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) { exit 0 }
+          # Git for Windows ships unzip.exe.
+          foreach ($dir in @('C:\Program Files\Git\usr\bin', "$env:ProgramFiles\Git\usr\bin", "$env:ProgramFiles\Git\mingw64\bin")) {
+            if (Test-Path (Join-Path $dir 'unzip.exe')) {
+              Add-Content -Path $env:GITHUB_PATH -Value $dir
+              Write-Host "Added $dir to PATH"
+              exit 0
+            }
+          }
+          choco install unzip -y --no-progress
+          $bin = Join-Path $env:ChocolateyInstall 'bin'
+          if (-not (Test-Path (Join-Path $bin 'unzip.exe'))) { throw 'unzip not found after choco install' }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+
+      - name: tree-sitter CLI, ripgrep and fd
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            brew install tree-sitter-cli ripgrep fd
+          else
+            npm install -g tree-sitter-cli
+            choco install -y ripgrep fd
+          fi
+          tree-sitter --version
+
+      - name: Point XDG config at this checkout
+        run: |
+          root="$PWD"
+          if command -v cygpath >/dev/null; then root="$(cygpath -m "$root")"; fi
+          base="$root/.ci-xdg"
+          mkdir -p "$base/config" "$base/data" "$base/state" "$base/cache"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cmd //c mklink //J "$(cygpath -w "$base/config/nvim")" "$(cygpath -w "$root")"
+          else
+            ln -sfn "$root" "$base/config/nvim"
+          fi
+          {
+            echo "CODEART_ROOT=$root"
+            echo "XDG_CONFIG_HOME=$base/config"
+            echo "XDG_DATA_HOME=$base/data"
+            echo "XDG_STATE_HOME=$base/state"
+            echo "XDG_CACHE_HOME=$base/cache"
+          } >> "$GITHUB_ENV"
+
+      - name: Sync plugins
+        run: |
+          mkdir -p user
+          # telescope-fzf-native builds with make, which Windows runners lack.
+          fzf_off=false
+          if [ "$RUNNER_OS" = "Windows" ]; then fzf_off=true; fi
+          printf 'return { config = { extras = { editing = true, git = true, ai = true, notebooks = true } }, disable_plugins = { telescope_fzf_native = %s } }\n' \
+            "$fzf_off" > user/settings.lua
+          nvim --headless -c "Lazy! restore" -c qa
+          # nvim-dap-view (config.debug.ui = "dap-view") is only installed
+          # with that setting; the lock file keeps nvim-dap-ui's pin.
+          printf 'return { config = { debug = { ui = "dap-view" } } }\n' > user/settings.lua
+          nvim --headless -c "Lazy! restore" -c qa
+          git checkout -- lazy-lock.json
+          rm -rf user
+        timeout-minutes: 15
+
+      - name: Settings tests
+        run: nvim -l scripts/ci/settings_test.lua
+        timeout-minutes: 20
+
+  startup-budget:
+    # Median of 20 headless `nvim --startuptime` runs for the dashboard and
+    # for opening a Lua file, with the default settings and plugins installed
+    # (scripts/ci/startup_budget.lua). Fails when a median is over its budget
+    # or more plugins load at startup than allowed; the table goes to the job
+    # summary. Budgets: docs/contributing.md#startup-budget.
+    name: startup budget
+    runs-on: ubuntu-latest
+    env:
+      STARTUP_RUNS: "20"
+      STARTUP_BUDGET_DASHBOARD_MS: "100"
+      STARTUP_BUDGET_FILE_MS: "350"
+      STARTUP_MAX_PLUGINS_DASHBOARD: "6"
+      STARTUP_MAX_PLUGINS_FILE: "25"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+
+      - name: Sandbox config with the default settings
+        run: |
+          base="$PWD/.ci-xdg"
+          mkdir -p "$base/config" "$base/data" "$base/state" "$base/cache"
+          ln -s "$PWD" "$base/config/nvim"
+          mkdir -p user && cp user_settings.example.lua user/settings.lua
+          {
+            echo "XDG_CONFIG_HOME=$base/config"
+            echo "XDG_DATA_HOME=$base/data"
+            echo "XDG_STATE_HOME=$base/state"
+            echo "XDG_CACHE_HOME=$base/cache"
+          } >> "$GITHUB_ENV"
+
+      - name: Install plugins
+        run: nvim --headless -c "Lazy! restore" -c qa
+        timeout-minutes: 15
+
+      - name: Startup time within budget
+        run: nvim -l scripts/ci/startup_budget.lua
+        timeout-minutes: 10
+
+      - name: First use within budget
+        run: nvim -l scripts/ci/first_use_budget.lua
+        timeout-minutes: 10
+
+  remote:
+    # The remote recipe in docs/remote.md: a CodeArt server as the command of
+    # an SSH session (a throwaway sshd on 127.0.0.1, no nohup), its socket
+    # forwarded with ssh -L, and Neovim's built-in :connect and --remote-ui
+    # on the local side (scripts/ci/remote_check.sh). The server must exit
+    # when the last UI disconnects and when the SSH session ends.
+    name: remote (ssh, :connect)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+
+      - name: Sandbox config with the default settings
+        run: |
+          base="$PWD/.ci-xdg"
+          mkdir -p "$base/config" "$base/data" "$base/state" "$base/cache"
+          ln -s "$PWD" "$base/config/nvim"
+          mkdir -p user && cp user_settings.example.lua user/settings.lua
+          {
+            echo "XDG_CONFIG_HOME=$base/config"
+            echo "XDG_DATA_HOME=$base/data"
+            echo "XDG_STATE_HOME=$base/state"
+            echo "XDG_CACHE_HOME=$base/cache"
+          } >> "$GITHUB_ENV"
+
+      - name: Install plugins
+        run: nvim --headless -c "Lazy! restore" -c qa
+        timeout-minutes: 15
+
+      - name: OpenSSH server
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q openssh-server
+          sudo mkdir -p /run/sshd
+
+      - name: Remote check
+        run: |
+          REMOTE_NVIM="$(command -v nvim)" \
+          REMOTE_ENV="XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_DATA_HOME=$XDG_DATA_HOME XDG_STATE_HOME=$XDG_STATE_HOME XDG_CACHE_HOME=$XDG_CACHE_HOME" \
+          REMOTE_FILE="$PWD/lua/codeart/options.lua" \
+            bash scripts/ci/remote_check.sh
+        timeout-minutes: 5
+
+  neotest:
+    # Runs a tiny project per language through neotest with CodeArt's
+    # language packs (scripts/ci/neotest_fixtures.lua): each must report one
+    # passed and one failed test. C/C++, Java and C# need more setup (a CMake
+    # build, jdtls and the JUnit launcher, the .NET SDK), so they run in their
+    # own step, which is just as strict as the first one.
+    name: neotest fixtures
+    runs-on: ubuntu-latest
+    env:
+      CODEART_ROOT: ${{ github.workspace }}
+      XDG_CONFIG_HOME: ${{ github.workspace }}/.ci-xdg/config
+      XDG_DATA_HOME: ${{ github.workspace }}/.ci-xdg/data
+      XDG_STATE_HOME: ${{ github.workspace }}/.ci-xdg/state
+      XDG_CACHE_HOME: ${{ github.workspace }}/.ci-xdg/cache
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Install tools
+        run: |
+          pip install pytest
+          rustup toolchain install stable --profile minimal --component rust-analyzer
+          rustup default stable
+          curl -fsSL -o /tmp/tree-sitter.gz \
+            https://github.com/tree-sitter/tree-sitter/releases/download/v0.26.1/tree-sitter-linux-x64.gz
+          gunzip -c /tmp/tree-sitter.gz > /tmp/tree-sitter
+          chmod +x /tmp/tree-sitter
+          sudo mv /tmp/tree-sitter /usr/local/bin/tree-sitter
+          tree-sitter --version
+          cmake --version | head -1
+          dotnet --version
+
+      - name: Sandbox config with every language pack
+        run: |
+          mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
+          ln -sfn "$CODEART_ROOT" "$XDG_CONFIG_HOME/nvim"
+          packs=$(nvim --clean -l scripts/ci/list_packs.lua)
+          mkdir -p user
+          printf 'return { languages = { %s }, config = { language_packs = { auto_install = false } } }\n' \
+            "$packs" > user/settings.lua
+
+      - name: Install plugins
+        run: nvim --headless -c "Lazy! restore" -c qa
+        timeout-minutes: 15
+
+      - name: Lua, Python, Go, Jest, Vitest and Rust tests through neotest
+        run: CODEART_FIXTURES_STRICT=1 nvim -l scripts/ci/neotest_fixtures.lua lua python go web-jest web-vitest rust
+        timeout-minutes: 20
+
+      - name: C/C++ (CTest), Java (JUnit) and C# (.NET) tests through neotest
+        # Also after a failure above, so one run shows every result.
+        if: ${{ !cancelled() }}
+        run: |
+          # Pinned in scripts/ci/mason-pins, so a new jdtls release cannot
+          # break the Java fixture on an unchanged tree.
+          jdtls=$(grep -E '^jdtls@' scripts/ci/mason-pins)
+          echo "Installing $jdtls"
+          nvim --headless -c "MasonInstall $jdtls" -c qa
+          test -x "$XDG_DATA_HOME/nvim/mason/bin/jdtls"
+          CODEART_FIXTURES_STRICT=1 nvim -l scripts/ci/neotest_fixtures.lua cpp java csharp
+        timeout-minutes: 30
