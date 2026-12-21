@@ -207,16 +207,16 @@ local lsp_maps = {
   { "<leader>lld", ":lua vim.diagnostic.setloclist({ open = true })<CR>", desc = "List Diagnostic" },
   { "<leader>llr", ":lua vim.lsp.buf.references()<CR>", desc = "Show References" },
 }
-if is_plugin_installed("lspsaga.nvim") then
-  table.insert(lsp_maps, { "<leader>la", ":Lspsaga range_code_action<cr>", desc = "Code Action" })
-  table.insert(lsp_maps, { "<leader>ld", ":Lspsaga show_line_diagnostics<CR>", desc = "Show Current Line Diagnostics" })
-  table.insert(lsp_maps, { "<leader>lgj", ":Lspsaga diagnostic_jump_next<CR>", desc = "Go To Previous Diagnostics" })
-  table.insert(lsp_maps, { "<leader>lgk", ":Lspsaga diagnostic_jump_prev<CR>", desc = "Go To Next Diagnostics" })
-  table.insert(lsp_maps, { "<leader>lh", ":Lspsaga hover_doc<CR>", desc = "Display Information Of Symbol" })
-  table.insert(lsp_maps, { "<leader>lr", ":Lspsaga rename<CR>", desc = "Rename" })
-  table.insert(lsp_maps, { "<leader>lI", ":LspInstallInfo<CR>", desc = "Installer Info" })
-  table.insert(lsp_maps, { "<leader>li", ":LspInfo<CR>", desc = "Info" })
-end
+-- NOTE: These keymaps used to rely on lspsaga.nvim, which is archived and
+-- broken on Neovim 0.11+. They now use Neovim's built-in LSP APIs.
+table.insert(lsp_maps, { "<leader>la", ":lua vim.lsp.buf.code_action()<CR>", desc = "Code Action" })
+table.insert(lsp_maps, { "<leader>ld", ":lua vim.diagnostic.open_float()<CR>", desc = "Show Current Line Diagnostics" })
+table.insert(lsp_maps, { "<leader>lgj", ":lua vim.diagnostic.goto_next()<CR>", desc = "Go To Next Diagnostic" })
+table.insert(lsp_maps, { "<leader>lgk", ":lua vim.diagnostic.goto_prev()<CR>", desc = "Go To Previous Diagnostic" })
+table.insert(lsp_maps, { "<leader>lh", ":lua vim.lsp.buf.hover()<CR>", desc = "Display Information Of Symbol" })
+table.insert(lsp_maps, { "<leader>lr", ":lua vim.lsp.buf.rename()<CR>", desc = "Rename" })
+table.insert(lsp_maps, { "<leader>lI", ":Mason<CR>", desc = "Installer Info" })
+table.insert(lsp_maps, { "<leader>li", ":LspInfo<CR>", desc = "Info" })
 if is_plugin_installed("telescope.nvim") then
   table.insert(lsp_maps, { "<leader>llD", ":Telescope diagnostics<CR>", desc = "Show Diagnostics list via Telescope" })
 end

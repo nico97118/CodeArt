@@ -280,17 +280,10 @@ local plugins = {
     enabled = not disable_plugins.mason_lspconfig,
   },
   -- NOTE: Fix under this.
-  {
-    "jose-elias-alvarez/null-ls.nvim",
-    event = { "BufRead", "BufNewFile" },
-    config = function()
-      local config = require("user_settings").config
-      if config.null_ls ~= nil then
-        config.null_ls()
-      end
-    end,
-    enabled = not disable_plugins.null_ls,
-  },
+  -- null-ls.nvim was removed: it is archived and broken on Neovim 0.11+
+  -- (uses the removed vim.tbl_add_reverse_lookup). For formatting/linting,
+  -- prefer conform.nvim + nvim-lint, or the built-in vim.lsp.buf.format()
+  -- with servers like clang-format and ruff.
 
   -- Terminal.
   {
@@ -329,25 +322,33 @@ local plugins = {
     enabled = not disable_plugins.which_key,
   },
 
+  -- Symbol outline. Replaces the archived symbols-outline.nvim, which no
+  -- longer works with Neovim 0.11+. lspsaga.nvim was removed for the same
+  -- reason; its keymaps now use Neovim's built-in LSP APIs (see which-key.lua).
   {
-    "tami5/lspsaga.nvim",
-    cmd = "Lspsaga",
-    config = function()
-      require("plugins.lspsaga")
-    end,
-    enabled = not disable_plugins.lspsaga,
-  },
-  {
-    "simrat39/symbols-outline.nvim",
+    "stevearc/aerial.nvim",
     cmd = {
-      "SymbolsOutline",
-      "SymbolsOutlineOpen",
-      "SymbolsOutlineClose",
+      "AerialToggle",
+      "AerialOpen",
+      "AerialOpenAll",
+      "AerialClose",
+      "AerialNavOpen",
+      "AerialNavToggle",
+      "AerialNavClose",
+      "AerialShowQuery",
+      "AerialFocus",
+      "AerialNext",
+      "AerialPrev",
+      "AerialFirst",
+      "AerialLast",
+      "AerialBack",
+      "AerialForward",
+      "AerialInfo",
     },
     config = function()
-      require("plugins.symbols-outline")
+      require("plugins.aerial")
     end,
-    enabled = not disable_plugins.symbols_outline,
+    enabled = not disable_plugins.aerial,
   },
 
   {

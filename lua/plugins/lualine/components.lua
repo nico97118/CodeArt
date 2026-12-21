@@ -1,7 +1,5 @@
 local M = {}
 
-local lsp_utils = require("plugins.lsp.utils")
-
 function M.lsp_progress(_)
   -- local Lsp = vim.lsp.util.get_progress_messages()[1]
   local Lsp = vim.lsp.status()
@@ -14,7 +12,7 @@ function M.lsp_progress(_)
     local spinners = { "", "", "" }
     local success_icon = { "", "", "" }
 
-    local ms = vim.loop.hrtime() / 1000000
+    local ms = vim.uv.hrtime() / 1000000
     local frame = math.floor(ms / 120) % #spinners
 
     if percentage >= 70 then
@@ -47,20 +45,11 @@ function M.lsp_name(msg)
     end
     return msg
   end
-  local buf_ft = vim.bo.filetype
   local buf_client_names = {}
 
   for _, client in pairs(buf_clients) do
-    if client.name ~= "null-ls" then
-      table.insert(buf_client_names, client.name)
-    end
+    table.insert(buf_client_names, client.name)
   end
-
-  local supported_formatters = lsp_utils.list_registered_formatters(buf_ft)
-  vim.list_extend(buf_client_names, supported_formatters)
-
-  local supported_linters = lsp_utils.list_registered_linters(buf_ft)
-  vim.list_extend(buf_client_names, supported_linters)
 
   return table.concat(buf_client_names, ", ")
 end

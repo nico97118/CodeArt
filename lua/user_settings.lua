@@ -70,9 +70,7 @@ M.disable_plugins = {
   mason = false,
   mason_lspconfig = false,
   lsp_installer = false,
-  null_ls = false,
-  lspsaga = false,
-  symbols_outline = false,
+  aerial = false,
   lsp_signature = false,
   toggleterm = false,
   fugitive = false,
@@ -128,71 +126,19 @@ M.additional_plugins = {
 -- the only diffrence is if in file name you have hifen(-) here you must
 -- replace it with underline.
 M.config = {
-  -- null-ls configuration
-  null_ls = function()
-    -- Formatting and linting
-    -- https://github.com/jose-elias-alvarez/null-ls.nvim
-    local status_ok, null_ls = pcall(require, "null-ls")
-    if not status_ok then
-      return
-    end
-
-    -- Check supported formatters
-    -- https://github.com/jose-elias-alvarez/null-ls.nvim/tree/main/lua/null-ls/builtins/formatting
-    local formatting = null_ls.builtins.formatting
-
-    -- Check supported linters
-    -- https://github.com/jose-elias-alvarez/null-ls.nvim/tree/main/lua/null-ls/builtins/diagnostics
-    local diagnostics = null_ls.builtins.diagnostics
-
-    -- https://github.com/jose-elias-alvarez/null-ls.nvim/blob/main/doc/BUILTINS.md#code-actions
-    local code_actions = null_ls.builtins.code_actions
-
-    null_ls.setup({
-      debug = false,
-      sources = {
-        -- TODO: Make installation process easer.
-        -- Settings up some linters, code formatters and etc.
-        -- formatting.black,
-        -- diagnostics.flake8,
-        -- formatting.stylua,
-        -- diagnostics.stylelint,
-        -- formatting.prettier,
-        -- formatting.rustfmt,
-        -- formatting.clang_format,
-        -- formatting.taplo,
-        -- diagnostics.shellcheck,
-        -- diagnostics.zsh,
-        -- formatting.shfmt.with({
-        --   filetypes = { "sh", "bash" },
-        --   args = {
-        --     "-i",
-        --     "2",
-        --   },
-        -- }),
-      },
-      -- This function is for format on save.
-      on_attach = function(client, bufnr)
-        vim.api.nvim_create_autocmd("BufWritePre", {
-          buffer = bufnr,
-          callback = function()
-            vim.lsp.buf.format({ async = false })
-          end,
-        })
-      end,
-    })
-  end,
+  -- NOTE: The null_ls() config function was removed along with null-ls.nvim
+  -- (archived, broken on Neovim 0.11+). See :h vim.lsp.buf.format() and
+  -- consider conform.nvim / nvim-lint for formatting and linting.
 
   lsp = function()
-    -- require("lspconfig").pylsp.setup({})
-    -- require("lspconfig").ruff.setup({})
-    -- require("lspconfig").pylyzer.setup({})
-    -- require("lspconfig").bashls.setup({
-    --   filetypes = { "sh", "zsh" },
-    -- })
-    -- require("lspconfig").lua_ls.setup({})
-    -- require("lspconfig").rust_analyzer.setup({})
-    -- require("lspconfig").clangd.setup({})
+    -- NOTE: Servers installed through mason (clangd, pyright, ruff, ...) are
+    -- enabled automatically by mason-lspconfig, so there is no need to set
+    -- them up here anymore. The old require("lspconfig").<server>.setup()
+    -- framework is deprecated; use vim.lsp.config()/vim.lsp.enable() instead.
+    --
+    -- Enable here the servers installed outside mason. Example: perlnavigator
+    -- for Perl, installed with: npm i -g perlnavigator-server
+    vim.lsp.enable("perlnavigator")
   end,
   -- treesitter = {
   --   highlight = {
