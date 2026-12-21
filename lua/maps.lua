@@ -55,6 +55,11 @@ map("n", "<leader>mpS", "<cmd>MdKite stop<cr>", { desc = "Markdown: Stop browser
 map("n", "<leader>mpr", "<cmd>MdKite refresh<cr>", { desc = "Markdown: Refresh browser preview" })
 map("n", "<leader>mpt", "<cmd>MdKite toggle<cr>", { desc = "Markdown: Toggle browser preview" })
 
+-- Markdown in-buffer rendering (render-markdown.nvim, lazy-loaded via the
+-- :RenderMarkdown command stub). r = render, R = render for this buffer.
+map("n", "<leader>mr", "<cmd>RenderMarkdown toggle<cr>", { desc = "Markdown render: Toggle all" })
+map("n", "<leader>mR", "<cmd>RenderMarkdown buf_toggle<cr>", { desc = "Markdown render: Toggle this buffer" })
+
 -- Don't copy the replaced text after pasting.
 map("v", "p", '"_dP')
 

@@ -12,10 +12,15 @@ M.extra_which_keys = {}
 which_key({
   m = {
     name = "Markdown",
-    ps = { "<cmd>MdKite start<cr>", "Start browser preview" },
-    pS = { "<cmd>MdKite stop<cr>", "Stop browser preview" },
-    pr = { "<cmd>MdKite refresh<cr>", "Refresh browser preview" },
-    pt = { "<cmd>MdKite toggle<cr>", "Toggle browser preview" },
+    p = {
+      name = "Preview (browser)",
+      s = { "<cmd>MdKite start<cr>", "Start browser preview" },
+      S = { "<cmd>MdKite stop<cr>", "Stop browser preview" },
+      r = { "<cmd>MdKite refresh<cr>", "Refresh browser preview" },
+      t = { "<cmd>MdKite toggle<cr>", "Toggle browser preview" },
+    },
+    r = { "<cmd>RenderMarkdown toggle<cr>", "Render: toggle all" },
+    R = { "<cmd>RenderMarkdown buf_toggle<cr>", "Render: toggle this buffer" },
   },
 }, { prefix = "<leader>" }, M.extra_which_keys)
 
@@ -140,6 +145,7 @@ M.additional_plugins = {
   {
     "MeanderingProgrammer/render-markdown.nvim",
     ft = { "markdown" },
+    cmd = "RenderMarkdown",
     dependencies = {
       "nvim-treesitter/nvim-treesitter",
       "nvim-tree/nvim-web-devicons",
