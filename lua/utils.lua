@@ -206,7 +206,7 @@ function M.update()
 
   -- Show status to user.
   if job_status == 0 then
-    vim.api.nvim_notify("CodeArt Updated!", vim.log.levels.WARN, { title = "CodeArt" })
+    vim.notify("CodeArt Updated!", vim.log.levels.WARN, { title = "CodeArt" })
   else
     vim.notify("Update failed! Please try Updating manually.", vim.log.levels.ERROR, { title = "CodeArt" })
     -- If update failed tell user to go to CodeArt wiki at github and update it manually.

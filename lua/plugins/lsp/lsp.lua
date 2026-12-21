@@ -8,33 +8,40 @@ local lsp_config = {
 
     -- If there is a code formatter installed with null-ls
     -- use that as default formatter.
-    local formatters = require("plugins.lsp.utils")
-    local client_filetypes = client.config.filetypes or {}
-    for _, filetype in ipairs(client_filetypes) do
-      if #vim.tbl_keys(formatters.list_registered_formatters(filetype)) > 0 then
-        client.server_capabilities.documentFormattingProvider = false
-        client.server_capabilities.documentRangeFormattingProvider = false
+    -- null-ls is archived, so guard the require in case it is missing.
+    local ok, formatters = pcall(require, "plugins.lsp.utils")
+    if ok then
+      local client_filetypes = client.config.filetypes or {}
+      for _, filetype in ipairs(client_filetypes) do
+        if #vim.tbl_keys(formatters.list_registered_formatters(filetype)) > 0 then
+          client.server_capabilities.documentFormattingProvider = false
+          client.server_capabilities.documentRangeFormattingProvider = false
+        end
       end
-    end
-
-    if client.name == "clangd" then
-      client.offset_encoding = "utf-16"
     end
   end,
 }
 
-vim.lsp.handlers["textDocument/publishDiagnostics"] = vim.lsp.with(vim.lsp.diagnostic.on_publish_diagnostics, {
+-- NOTE: Neovim 0.11 removed vim.lsp.with() and
+-- vim.lsp.diagnostic.on_publish_diagnostics. Inline diagnostic text is now
+-- configured globally with vim.diagnostic.config().
+vim.diagnostic.config({
   virtual_text = false,
 })
 
 if require("utils").is_plugin_installed("cmp-nvim-lsp") then
-  lsp_config["capabilities"] = require("cmp_nvim_lsp").default_capabilities(vim.lsp.protocol.make_client_capabilities())
+  lsp_config["capabilities"] = require("cmp_nvim_lsp").default_capabilities()
 end
+
+-- NOTE: Neovim 0.11 replaced the require("lspconfig") setup framework with
+-- vim.lsp.config()/vim.lsp.enable(). Settings shared by every server go into
+-- the "*" config, and servers installed with mason are enabled by name.
+vim.lsp.config("*", lsp_config)
 
 local present, mason_lspconfig = pcall(require, "plugins.mason_lspconfig")
 if present then
   for _, server in pairs(mason_lspconfig.get_installed_servers()) do
-    require("lspconfig")[server].setup(lsp_config)
+    vim.lsp.enable(server)
   end
 end
 

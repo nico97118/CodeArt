@@ -184,7 +184,7 @@ local lsp_maps = {
   { "<leader>ls", ":lua vim.lsp.buf.signature_help()<CR>", desc = "Signature Help" },
   { "<leader>lg", group = "GOTO" },
   { "<leader>lgD", ":lua vim.lsp.buf.declaration()<CR>", desc = "Go To Declaration" },
-  { "<leader>lgd", "::lua vim.lsp.buf.definition()<CR>", desc = "Go to Definition" },
+  { "<leader>lgd", ":lua vim.lsp.buf.definition()<CR>", desc = "Go to Definition" },
   { "<leader>lgi", ":lua vim.lsp.buf.implementation()<CR>", desc = "Go To Implementation" },
   {
     "<leader>lgt",
@@ -204,7 +204,7 @@ local lsp_maps = {
     desc = "Remove Workspace Folder",
   },
   { "<leader>ll", group = "List Reference/Diagnostic" },
-  { "<leader>lld", ":lua vim.lsp.diagnostic.set_loclist()<CR>", desc = "List Diagnostic" },
+  { "<leader>lld", ":lua vim.diagnostic.setloclist({ open = true })<CR>", desc = "List Diagnostic" },
   { "<leader>llr", ":lua vim.lsp.buf.references()<CR>", desc = "Show References" },
 }
 if is_plugin_installed("lspsaga.nvim") then
