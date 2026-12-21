@@ -1,8 +1,8 @@
 name: Sync wiki
 
 # Rebuilds the GitHub wiki from docs/ (scripts/sync-wiki.sh and
-# scripts/wiki/build_wiki.py). Pull requests only build the pages, so broken
-# links or pages missing from the nav fail before they reach main.
+# scripts/wiki/build_wiki.py). Pull requests and forks only build the pages,
+# so broken links or pages missing from the nav are still caught.
 
 on:
   push:
@@ -27,7 +27,7 @@ on:
 
 jobs:
   build:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.repository != 'artart222/CodeArt'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,7 +38,7 @@ jobs:
         run: ./scripts/sync-wiki.sh --build-only "$RUNNER_TEMP/wiki"
 
   sync:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.repository == 'artart222/CodeArt'
     runs-on: ubuntu-latest
     permissions:
       contents: write
