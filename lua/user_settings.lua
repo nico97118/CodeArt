@@ -7,6 +7,18 @@ local which_key = require("utils").wk_add
 -- WARN: Do not touch this table.
 M.extra_which_keys = {}
 
+-- Which-key group and descriptions for the Markdown preview keymaps
+-- defined in maps.lua (mdkite.nvim lazy-loads on first use).
+which_key({
+  m = {
+    name = "Markdown",
+    ps = { "<cmd>MdKite start<cr>", "Start browser preview" },
+    pS = { "<cmd>MdKite stop<cr>", "Stop browser preview" },
+    pr = { "<cmd>MdKite refresh<cr>", "Refresh browser preview" },
+    pt = { "<cmd>MdKite toggle<cr>", "Toggle browser preview" },
+  },
+}, { prefix = "<leader>" }, M.extra_which_keys)
+
 M.disable_plugins = {
   -- NOTE: Many plugins use this plugin as a dependency.
   -- I suggest to not remove this plugins.
@@ -155,12 +167,8 @@ M.additional_plugins = {
         -- mermaid_renderer = "js",    -- "rust" needs the mmdr CLI (~400x faster diagrams)
       })
 
-      -- The plugin sets no keymaps by default; these use the <leader>m prefix.
-      local map = require("utils").map
-      map("n", "<leader>mps", "<cmd>MdKite start<cr>", { desc = "Markdown: Start preview" })
-      map("n", "<leader>mpS", "<cmd>MdKite stop<cr>", { desc = "Markdown: Stop preview" })
-      map("n", "<leader>mpr", "<cmd>MdKite refresh<cr>", { desc = "Markdown: Refresh preview" })
-      map("n", "<leader>mpt", "<cmd>MdKite toggle<cr>", { desc = "Markdown: Toggle preview" })
+      -- The <leader>m* keymaps are defined in maps.lua (they lazy-load this
+      -- plugin on first use) and described via user_settings.extra_which_keys.
     end,
   },
 }

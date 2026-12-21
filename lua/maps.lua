@@ -47,6 +47,14 @@ if is_plugin_installed("toggleterm.nvim") and not disabled_plugins.toggleterm th
   map("n", "<C-t>", ":ToggleTerm<CR>")
 end
 
+-- Markdown live preview (mdkite.nvim). The plugin lazy-loads on first use:
+-- lazy.nvim provides the :MdKite command stub until then. The which-key
+-- group and descriptions live in user_settings.lua (extra_which_keys).
+map("n", "<leader>mps", "<cmd>MdKite start<cr>", { desc = "Markdown: Start browser preview" })
+map("n", "<leader>mpS", "<cmd>MdKite stop<cr>", { desc = "Markdown: Stop browser preview" })
+map("n", "<leader>mpr", "<cmd>MdKite refresh<cr>", { desc = "Markdown: Refresh browser preview" })
+map("n", "<leader>mpt", "<cmd>MdKite toggle<cr>", { desc = "Markdown: Toggle browser preview" })
+
 -- Don't copy the replaced text after pasting.
 map("v", "p", '"_dP')
 
