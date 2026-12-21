@@ -119,6 +119,33 @@ M.additional_plugins = {
   --   end,
   "Mofiqul/vscode.nvim",
   -- },
+
+  -- Live Markdown preview in the browser: Mermaid diagrams, KaTeX math,
+  -- scroll sync, syntax highlighting. Pure Lua, no npm/node needed.
+  -- Docs: https://github.com/selimacerbas/mdkite.nvim
+  {
+    "selimacerbas/mdkite.nvim",
+    ft = { "markdown", "mermaid" },
+    cmd = "MdKite",
+    dependencies = { "selimacerbas/kitehost.nvim" },
+    config = function()
+      require("mdkite").setup({
+        -- All options are optional, defaults shown:
+        -- instance_mode = "takeover", -- "takeover" (one shared tab) or "multi" (tab per instance)
+        -- port = 0,                   -- 0 = auto (8421 for takeover)
+        -- open_browser = true,
+        -- default_theme = "dark",     -- "dark" or "light"
+        -- mermaid_renderer = "js",    -- "rust" needs the mmdr CLI (~400x faster diagrams)
+      })
+
+      -- The plugin sets no keymaps by default; these use the <leader>m prefix.
+      local map = require("utils").map
+      map("n", "<leader>mps", "<cmd>MdKite start<cr>", { desc = "Markdown: Start preview" })
+      map("n", "<leader>mpS", "<cmd>MdKite stop<cr>", { desc = "Markdown: Stop preview" })
+      map("n", "<leader>mpr", "<cmd>MdKite refresh<cr>", { desc = "Markdown: Refresh preview" })
+      map("n", "<leader>mpt", "<cmd>MdKite toggle<cr>", { desc = "Markdown: Toggle preview" })
+    end,
+  },
 }
 
 -- NOTE: here
